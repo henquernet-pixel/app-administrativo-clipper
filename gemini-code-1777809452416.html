@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FLUXO DE ATENDIMENTO | GESTÃO MASTER</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap');
+        :root { --bg-dark: #020617; --accent-blue: #3b82f6; --urgent-red: #ef4444; --alert-gold: #f59e0b; }
+        body { background-color: #020617; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; overflow: hidden; }
+        
+        #appWindow { 
+            width: 95%; max-width: 1400px; height: 92vh; 
+            background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(25px); 
+            border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 40px; 
+            display: flex; flex-direction: column; position: relative; 
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.8); 
+        }
+
+        .glass-modal { position: absolute; inset: 0; background: rgba(2, 6, 23, 0.95); backdrop-filter: blur(20px); z-index: 9999; display: flex; align-items: center; justify-content: center; }
+        
+        /* Melhoria: Grupo de Input com OK acoplado */
+        .modern-input-group {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            padding: 6px 6px 6px 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        input[type="datetime-local"] { background: transparent; border: none; color: white; outline: none; font-size: 14px; flex: 1; }
+        input[type="datetime-local"]::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+        .btn-ok-inline { background: var(--accent-blue); color: #fff; padding: 10px 18px; border-radius: 14px; font-size: 10px; font-weight: 900; text-transform: uppercase; transition: 0.2s; }
+        .btn-ok-inline:hover { transform: scale(1.05); }
+
+        .tab-btn { flex: 1; padding: 24px; font-size: 10px; font-weight: 800; text-transform: uppercase; border-bottom: 3px solid transparent; color: #475569; transition: 0.3s; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .tab-btn.active { color: #fff; border-bottom-color: var(--accent-blue); background: linear-gradient(to top, rgba(59, 130, 246, 0.08), transparent); }
+        .badge-count { font-size: 9px; padding: 2px 6px; border-radius: 6px; font-weight: 900; background: rgba(255,255,255,0.05); color: #475569; }
+        .tab-btn.active .badge-count { background: var(--accent-blue); color: white; }
+        
+        .urgent-glow { animation: pulse-red 2s infinite; border-left: 5px solid var(--urgent-red) !important; }
+        .alert-glow { animation: pulse-gold 2s infinite; border-left: 5px solid var(--alert-gold) !important; }
+        @keyframes pulse-red { 0%, 100% { border-color: rgba(239, 68, 68, 0.1); } 50% { border-color: var(--urgent-red); } }
+        @keyframes pulse-gold { 0%, 100% { border-color: rgba(245, 158, 11, 0.1); } 50% { border-color: var(--alert-gold); } }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+    </style>
+</head>
+<body onclick="unlockAudio()">
+
+    <!-- LOGIN -->
+    <div id="loginOverlay" class="glass-modal">
+        <div class="text-center w-full max-w-md px-6 flex flex-col items-center">
+            <div id="pinUrgentAlert" class="hidden mb-4 bg-red-600/20 border border-red-600/50 text-red-500 text-[10px] font-black px-6 py-4 rounded-full animate-pulse w-fit">
+                <i class="fas fa-bolt mr-2 text-lg"></i> ATENÇÃO: <span id="pinUrgentCount">0</span> URGÊNCIAS ATIVAS
+            </div>
+            <!-- Melhoria: Notificação de Alerta na Tela de PIN -->
+            <div id="pinAlertaActive" class="hidden mb-8 bg-amber-500/20 border border-amber-500/50 text-amber-500 text-[10px] font-black px-6 py-4 rounded-full animate-pulse w-fit">
+                <i class="fas fa-bell mr-2 text-lg"></i> <span id="pinAlertaCount">0</span> ALERTA(S) ATIVO(S)!
+            </div>
+
+            <div class="mb-8">
+                <i class="fas fa-user-shield text-blue-500 text-6xl mb-4"></i>
+                <h2 class="text-[11px] font-black uppercase tracking-[0.4em] text-slate-500">Acesso Fluxo de Atendimento</h2>
+            </div>
+
+            <div class="w-full max-w-[320px]">
+                <input type="password" id="pinInput" maxlength="4" class="w-full text-center text-5xl tracking-[0.8em] p-8 rounded-[32px] bg-white/5 text-white border border-white/10 outline-none focus:border-blue-500/50" placeholder="****">
+            </div>
+        </div>
+    </div>
+
+    <!-- APP WINDOW -->
+    <div id="appWindow">
+        <header class="px-10 py-5 border-b border-white/5 flex justify-between items-center bg-black/20">
+            <div class="flex items-center gap-4">
+                <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <i class="fas fa-file-signature text-white text-sm"></i>
+                </div>
+                <h1 class="text-xs font-black uppercase tracking-widest text-white">Fluxo de Atendimento</h1>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="showHelp()" class="w-10 h-10 rounded-full bg-white/5 text-slate-400 hover:text-white flex items-center justify-center" title="Guia de Uso"><i class="fas fa-question text-xs"></i></button>
+                <button onclick="confirmExit()" class="w-10 h-10 rounded-full bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center" title="Sair do Sistema"><i class="fas fa-power-off text-xs"></i></button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-10 grid grid-cols-1 lg:grid-cols-12 gap-10 overflow-hidden">
+            <!-- FORMULÁRIO -->
+            <section class="lg:col-span-5 flex flex-col bg-black/20 rounded-[40px] p-10 border border-white/5">
+                <h3 class="text-[10px] font-black uppercase text-blue-500 tracking-widest mb-10">Novo Registro Administrativo</h3>
+                <form id="reservaForm" class="space-y-5 flex-1 flex flex-col">
+                    <input type="text" id="title" required class="w-full p-5 rounded-3xl bg-black/40 border border-white/5 text-sm text-white outline-none" placeholder="Assunto">
+                    <div class="flex gap-2">
+                        <select id="statusSelect" onchange="toggleAlertFields()" class="flex-1 p-5 rounded-3xl bg-black/40 border border-white/5 text-[11px] font-bold text-slate-400 outline-none">
+                            <option value="pendente">Pendente</option>
+                            <option value="urgente">Urgente</option>
+                            <option value="alerta">Alerta</option>
+                        </select>
+                        <input type="datetime-local" id="alertDateTime" class="hidden flex-1 p-5 rounded-3xl bg-black/40 border border-white/5 text-[11px] font-bold text-white outline-none">
+                    </div>
+                    <textarea id="desc" class="flex-1 p-6 rounded-[32px] bg-black/40 border border-white/5 text-sm text-slate-300 outline-none resize-none" placeholder="Detalhes do fluxo..."></textarea>
+                    <button type="submit" class="w-full py-6 bg-blue-600 hover:bg-blue-500 rounded-3xl font-black uppercase text-[11px] tracking-[0.2em]">Salvar no Banco</button>
+                </form>
+            </section>
+
+            <!-- LISTAGEM -->
+            <section class="lg:col-span-7 bg-black/20 rounded-[40px] border border-white/5 flex flex-col overflow-hidden">
+                <nav class="flex border-b border-white/5 bg-black/20 items-center pr-4">
+                    <button onclick="setFilter('pendente')" id="filter-pendente" class="tab-btn active">Pendentes <span id="count-pendente" class="badge-count">0</span></button>
+                    <button onclick="setFilter('urgente')" id="filter-urgente" class="tab-btn">Urgentes <span id="count-urgente" class="badge-count">0</span></button>
+                    <button onclick="setFilter('alerta')" id="filter-alerta" class="tab-btn">Alerta <span id="count-alerta" class="badge-count">0</span></button>
+                    <button onclick="setFilter('historico')" id="filter-historico" class="tab-btn">Histórico <span id="count-historico" class="badge-count">0</span></button>
+                    <button id="clearHistoryBtn" onclick="askClearHistory()" class="hidden ml-4 w-8 h-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all" title="Limpar Todo Histórico">
+                        <i class="fas fa-trash-sweep text-xs"></i>
+                    </button>
+                </nav>
+                <div id="reservaList" class="flex-1 overflow-y-auto p-8 space-y-5 custom-scrollbar"></div>
+            </section>
+        </main>
+
+        <!-- RODAPÉ ORIGINAL MANTIDO[cite: 2] -->
+        <footer class="px-10 py-4 border-t border-white/5 bg-black/30 flex justify-between items-center">
+            <div class="text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                Suporte: <span class="text-slate-300">Paulo Henquer</span> - Email: <span class="text-blue-400">henquernet@gmail.com</span>
+            </div>
+            <div class="text-[9px] font-black uppercase text-slate-600">
+                Versão 7.4 estável 2026
+            </div>
+        </footer>
+    </div>
+
+    <!-- MODAL PRINCIPAL ADAPTADO COM MELHORIA DE AGENDAMENTO -->
+    <div id="confirmModal" class="glass-modal hidden">
+        <div class="bg-slate-900 border border-white/10 p-10 rounded-[50px] max-w-md w-full text-center mx-4 shadow-2xl">
+            <h3 id="modalTitle" class="text-xl font-extrabold mb-3 text-white uppercase"></h3>
+            <div id="modalText" class="text-sm text-slate-400 mb-10 leading-relaxed text-left"></div>
+            
+            <div id="modalCustomBody" class="hidden mb-6 space-y-4 text-left">
+                <input type="text" id="editTitle" class="w-full p-4 rounded-2xl bg-black/40 border border-white/5 text-sm text-white outline-none">
+                
+                <div id="statusSelectionContainer">
+                    <select id="editStatus" onchange="toggleEditAlertFields()" class="w-full p-4 rounded-2xl bg-black/40 border border-white/5 text-[11px] font-bold text-slate-400 outline-none">
+                        <option value="pendente">Pendente</option>
+                        <option value="urgente">Urgente</option>
+                        <option value="alerta">Alerta</option>
+                    </select>
+                </div>
+
+                <!-- CAMPO DATA + OK INLINE (Melhoria) -->
+                <div id="editAlertTimeContainer" class="hidden space-y-2">
+                    <label class="text-[9px] font-black uppercase text-amber-500 ml-2"><i class="fas fa-clock mr-1"></i> Definir Alerta:</label>
+                    <div class="modern-input-group">
+                        <input type="datetime-local" id="editAlertTime">
+                        <button onclick="executeConfirm()" class="btn-ok-inline">Pronto <i class="fas fa-check ml-1"></i></button>
+                    </div>
+                </div>
+
+                <textarea id="editDesc" class="w-full h-32 p-4 rounded-2xl bg-black/40 border border-white/5 text-sm text-slate-300 outline-none resize-none"></textarea>
+            </div>
+
+            <div class="flex gap-4">
+                <button onclick="closeModal()" class="flex-1 py-4 rounded-2xl bg-white/5 text-[10px] font-black uppercase text-slate-500">Cancelar</button>
+                <button id="confirmBtn" class="flex-1 py-4 rounded-2xl bg-blue-600 text-[10px] font-black uppercase text-white">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, update, remove, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCAE1UwJx3SBJHR3onY_la1-7LQhgIkAz0",
+            authDomain: "fluxo-de-atendimento-73c20.firebaseapp.com",
+            databaseURL: "https://fluxo-de-atendimento-73c20-default-rtdb.firebaseio.com",
+            projectId: "fluxo-de-atendimento-73c20",
+            storageBucket: "fluxo-de-atendimento-73c20.firebasestorage.app",
+            messagingSenderId: "514133837366",
+            appId: "1:514133837366:web:c839b658e61250ff7e7a97"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const dbRef = ref(database, 'mensagens');
+
+        let db = [];
+        let currentFilter = 'pendente';
+        let pendingAction = null;
+
+        // Configuração Som Grave Clean[cite: 1]
+        const alarmAudio = new Audio('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3');
+        alarmAudio.loop = true;
+        let audioUnlocked = false;
+
+        window.unlockAudio = () => {
+            if (!audioUnlocked) {
+                alarmAudio.play().then(() => { alarmAudio.pause(); audioUnlocked = true; }).catch(() => {});
+            }
+        };
+
+        if (localStorage.getItem('villas_session')) document.getElementById('loginOverlay').classList.add('hidden');
+        document.getElementById('pinInput').addEventListener('input', async (e) => {
+            if(e.target.value.length === 4) {
+                const snap = await get(ref(database, 'config/master_pin'));
+                if(e.target.value === snap.val()?.toString()) {
+                    localStorage.setItem('villas_session', Date.now());
+                    document.getElementById('loginOverlay').classList.add('hidden');
+                    unlockAudio();
+                } else { e.target.value = ""; }
+            }
+        });
+
+        onValue(dbRef, (snapshot) => {
+            const data = snapshot.val();
+            db = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })).sort((a, b) => b.timestamp - a.timestamp) : [];
+            updateCounts();
+            render();
+            checkAlarms();
+        });
+
+        function checkAlarms() {
+            const now = new Date();
+            const active = db.filter(i => i.status === 'alerta' && i.alertTime && !i.alarmSilenced && new Date(i.alertTime) <= now);
+            if (active.length > 0 && currentFilter !== 'alerta' && audioUnlocked) alarmAudio.play();
+            else alarmAudio.pause();
+
+            document.getElementById('pinAlertaActive').classList.toggle('hidden', active.length === 0);
+            document.getElementById('pinAlertaCount').innerText = active.length;
+        }
+
+        function updateCounts() {
+            const uCount = db.filter(i => i.status === 'urgente').length;
+            document.getElementById('count-pendente').innerText = db.filter(i => i.status === 'pendente').length;
+            document.getElementById('count-urgente').innerText = uCount;
+            document.getElementById('count-alerta').innerText = db.filter(i => i.status === 'alerta').length;
+            document.getElementById('count-historico').innerText = db.filter(i => i.status === 'historico').length;
+            document.getElementById('pinUrgentAlert').classList.toggle('hidden', uCount === 0);
+            document.getElementById('pinUrgentCount').innerText = uCount;
+            document.getElementById('clearHistoryBtn').classList.toggle('hidden', currentFilter !== 'historico' || db.filter(i => i.status === 'historico').length === 0);
+        }
+
+        window.render = () => {
+            const list = document.getElementById('reservaList');
+            list.innerHTML = '';
+            const filtered = db.filter(i => i.status === currentFilter);
+
+            filtered.forEach(item => {
+                const card = document.createElement('div');
+                card.className = `bg-white/5 p-6 rounded-[32px] border border-white/5 flex justify-between items-center ${item.status === 'urgente' ? 'urgent-glow' : ''} ${item.status === 'alerta' ? 'alert-glow' : ''}`;
+                
+                let buttons = '';
+                if (currentFilter === 'historico') {
+                    buttons = `
+                        <button onclick='askGeneratePDF(${JSON.stringify(item)}, false)' class="w-9 h-9 rounded-xl bg-white/5 text-slate-400" title="Baixar PDF"><i class="fas fa-file-download text-xs"></i></button>
+                        <button onclick='askGeneratePDF(${JSON.stringify(item)}, true)' class="w-9 h-9 rounded-xl bg-white/5 text-slate-400" title="Imprimir"><i class="fas fa-print text-xs"></i></button>
+                        <button onclick="askMoveStatus('${item.id}', 'pendente')" class="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-500" title="Restaurar"><i class="fas fa-undo text-xs"></i></button>
+                        <button onclick="askDeleteIndividual('${item.id}')" class="w-9 h-9 rounded-xl bg-red-500/10 text-red-500" title="Excluir Definitivamente"><i class="fas fa-trash-alt text-xs"></i></button>`;
+                } else {
+                    buttons = `
+                        <button onclick='openEditModal(${JSON.stringify(item)}, true)' class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500" title="Agendar Notificação"><i class="fas fa-bell text-xs"></i></button>
+                        <button onclick='openEditModal(${JSON.stringify(item)}, false)' class="w-9 h-9 rounded-xl bg-white/5 text-slate-400" title="Editar"><i class="fas fa-pen text-xs"></i></button>
+                        <button onclick="askMoveStatus('${item.id}', 'historico')" class="w-9 h-9 rounded-xl bg-green-500/10 text-green-500" title="Enviar para o Histórico"><i class="fas fa-check text-xs"></i></button>`;
+                }
+
+                card.innerHTML = `<div class="flex-1 pr-4"><h4 class="text-xs font-black text-white uppercase mb-1">${item.title}</h4><p class="text-[11px] text-slate-400 line-clamp-1">${item.desc}</p></div><div class="flex gap-2">${buttons}</div>`;
+                list.appendChild(card);
+            });
+        };
+
+        window.openEditModal = (item, isQuickAlert) => {
+            document.getElementById('modalCustomBody').classList.remove('hidden');
+            document.getElementById('modalText').classList.add('hidden');
+            document.getElementById('editTitle').value = item.title;
+            document.getElementById('editStatus').value = isQuickAlert ? 'alerta' : item.status;
+            document.getElementById('editDesc').value = item.desc;
+            document.getElementById('editAlertTime').value = item.alertTime || "";
+
+            document.getElementById('statusSelectionContainer').classList.toggle('hidden', isQuickAlert);
+            toggleEditAlertFields();
+
+            openModal({ 
+                title: isQuickAlert ? "Agendar Alerta" : "Editar Fluxo", 
+                text: "", 
+                action: () => {
+                    update(ref(database, `mensagens/${item.id}`), {
+                        title: document.getElementById('editTitle').value,
+                        status: document.getElementById('editStatus').value,
+                        desc: document.getElementById('editDesc').value,
+                        alertTime: document.getElementById('editStatus').value === 'alerta' ? document.getElementById('editAlertTime').value : null,
+                        alarmSilenced: false
+                    });
+                    closeModal();
+                } 
+            });
+        };
+
+        window.toggleAlertFields = () => document.getElementById('alertDateTime').classList.toggle('hidden', document.getElementById('statusSelect').value !== 'alerta');
+        window.toggleEditAlertFields = () => {
+            const isAlerta = document.getElementById('editStatus').value === 'alerta';
+            document.getElementById('editAlertTimeContainer').classList.toggle('hidden', !isAlerta);
+            document.getElementById('confirmBtn').classList.toggle('hidden', isAlerta);
+        };
+        window.executeConfirm = () => { if(pendingAction) pendingAction(); };
+
+        // Funções de PDF e Histórico originais[cite: 2]
+        window.askGeneratePDF = (item, isPrint) => {
+            openModal({
+                title: `Confirmar Geração?`,
+                text: `Deseja gerar o documento para o registro: <b>${item.title}</b>?`,
+                action: () => {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF();
+                    doc.text(`FLUXO DE ATENDIMENTO - REGISTRO`, 20, 20);
+                    doc.text(`Assunto: ${item.title}`, 20, 30);
+                    doc.text(`Detalhes: ${item.desc}`, 20, 50);
+                    if(isPrint) { window.open(doc.output('bloburl'), '_blank').print(); } 
+                    else { doc.save(`fluxo_${item.title}.pdf`); }
+                    closeModal();
+                }
+            });
+        };
+
+        window.askClearHistory = () => {
+            openModal({
+                title: "LIMPAR TODO O HISTÓRICO?",
+                text: "<span class='text-red-500 font-bold'>ATENÇÃO:</span> Todos os registros finalizados serão apagados permanentemente.",
+                action: () => {
+                    db.filter(i => i.status === 'historico').forEach(item => remove(ref(database, `mensagens/${item.id}`)));
+                    closeModal();
+                }
+            });
+        };
+
+        window.askDeleteIndividual = (id) => {
+            openModal({ 
+                title: "EXCLUIR DEFINITIVAMENTE?", 
+                text: "Remover este registro permanentemente do banco?", 
+                action: () => { remove(ref(database, `mensagens/${id}`)); closeModal(); }
+            });
+        };
+
+        window.confirmExit = () => {
+            openModal({
+                title: "Encerrar Sessão?",
+                text: "Deseja realmente sair?",
+                action: () => { localStorage.removeItem('villas_session'); location.reload(); }
+            });
+        };
+
+        window.showHelp = () => {
+            const helpContent = `<div class="text-left text-xs space-y-2"><p><b>Agendamento:</b> Use o ícone de sino para alertas sonoros.</p><p><b>Histórico:</b> Documentos gerados em PDF.</p></div>`;
+            openModal({ title: "Ajuda do Sistema", text: helpContent, action: () => closeModal() });
+        };
+
+        document.getElementById('reservaForm').onsubmit = (e) => {
+            e.preventDefault();
+            const now = new Date().toLocaleString('pt-BR');
+            const title = document.getElementById('title').value.trim();
+            const status = document.getElementById('statusSelect').value;
+            const desc = document.getElementById('desc').value;
+            const alertTime = document.getElementById('alertDateTime').value || null;
+
+            openModal({ 
+                title: "Confirmar Registro?", 
+                text: `Salvar fluxo como <b>${status.toUpperCase()}</b>?`, 
+                action: () => {
+                    push(dbRef, { title, status, desc, alertTime, fullDate: now, timestamp: Date.now(), alarmSilenced: false });
+                    document.getElementById('reservaForm').reset();
+                    closeModal();
+                } 
+            });
+        };
+
+        window.askMoveStatus = (id, newStatus) => {
+            openModal({ title: `Confirmar?`, text: `Mover para ${newStatus.toUpperCase()}?`, action: () => {
+                update(ref(database, `mensagens/${id}`), { status: newStatus, alarmSilenced: (newStatus === 'historico') });
+                closeModal();
+            }});
+        };
+
+        window.openModal = (config) => {
+            document.getElementById('modalTitle').innerHTML = config.title;
+            if(config.text !== "") {
+                document.getElementById('modalText').innerHTML = config.text;
+                document.getElementById('modalText').classList.remove('hidden');
+                document.getElementById('modalCustomBody').classList.add('hidden');
+            }
+            pendingAction = config.action;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        };
+        
+        window.closeModal = () => {
+            document.getElementById('confirmModal').classList.add('hidden');
+            document.getElementById('modalCustomBody').classList.add('hidden');
+            document.getElementById('modalText').classList.remove('hidden');
+        };
+
+        document.getElementById('confirmBtn').onclick = () => executeConfirm();
+        window.setFilter = (f) => { 
+            currentFilter = f; 
+            if(f === 'alerta') alarmAudio.pause();
+            render(); 
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.id === 'filter-'+f)); 
+            document.getElementById('clearHistoryBtn').classList.toggle('hidden', f !== 'historico');
+        };
+    </script>
+</body>
+</html>

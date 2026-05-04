@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Inteligente Administrativo</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap');
+        
+        :root { 
+            --bg-dark: #020617; 
+            --accent-blue: #3b82f6; 
+            --urgent-yellow: #f59e0b; 
+            --alert-red: #ef4444; 
+            --history-gray: #94a3b8;
+        }
+        
+        body { background-color: #020617; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; overflow: hidden; }
+        
+        #appWindow { 
+            width: 95%; max-width: 1400px; height: 92vh; 
+            background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(25px); 
+            border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 40px; 
+            display: flex; flex-direction: column; position: relative; 
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.8); 
+        }
+
+        .glass-modal { position: absolute; inset: 0; background: rgba(2, 6, 23, 0.95); backdrop-filter: blur(20px); z-index: 9999; display: flex; align-items: center; justify-content: center; }
+        
+        .tab-btn { 
+            position: relative; padding: 18px 12px; font-size: 10px; font-weight: 700; 
+            text-transform: uppercase; letter-spacing: 1px; color: #64748b; 
+            transition: all 0.4s; cursor: pointer; border: none; background: transparent; flex: 1;
+        }
+        
+        .tab-btn.active { color: #fff; border-bottom: 3px solid var(--accent-blue); }
+        
+        .modulo-card { padding: 15px; border-radius: 20px; text-align: center; border: 1px solid rgba(255,255,255,0.1); }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+
+        .btn-saiba-mais {
+            width: 100%; max-width: 300px; height: 60px;
+            font-size: 16px; font-weight: 900; text-transform: uppercase;
+            letter-spacing: 3px; display: flex; align-items: center; justify-content: center;
+        }
+
+        .edit-input { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 15px; padding: 12px; color: white; width: 100%; outline: none; }
+        .edit-input:focus { border-color: var(--accent-blue); }
+
+        @media (max-width: 768px) {
+            body { align-items: flex-start; }
+            #appWindow { width: 100%; max-width: 100%; height: 100vh; border-radius: 0; border: none; }
+            #loginOverlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; }
+            #appWindow > main { flex-direction: column; overflow-y: auto; padding: 12px; gap: 12px; padding-bottom: 80px; }
+            .nav-desktop { display: none !important; }
+            #nav-mobile { display: flex !important; }
+            .glass-modal > div { margin: 12px; max-width: calc(100% - 24px) !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- LOGIN / PIN SCREEN -->
+    <div id="loginOverlay" class="glass-modal">
+        <div class="text-center w-full max-w-md px-6 flex flex-col items-center">
+            
+            <div class="mb-8 flex flex-col items-center">
+                <div class="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-blue-500/20">
+                    <i class="fas fa-briefcase text-white text-2xl"></i>
+                </div>
+                <h1 class="text-lg font-black uppercase tracking-[0.2em] text-white">Painel Inteligente</h1>
+                <p class="text-[9px] font-bold text-blue-500 tracking-[0.4em] uppercase opacity-80">Administrativo</p>
+            </div>
+
+            <div id="pinConnectionStatus" class="mb-6 flex items-center gap-2 px-6 py-2 rounded-full bg-slate-800 border border-white/10 text-[10px] font-black tracking-widest">
+                <div id="pinConnDot" class="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></div>
+                <span id="pinConnText">A VERIFICAR SISTEMA...</span>
+            </div>
+
+            <div class="flex flex-col gap-3 mb-8 w-full">
+                <div id="pinUrgentBox" class="hidden bg-amber-500/20 border border-amber-500/50 text-amber-500 text-[10px] font-black px-6 py-4 rounded-full animate-pulse">
+                    <i class="fas fa-bolt mr-2"></i> <span id="pinUrgentQty">0</span> URGÊNCIAS
+                </div>
+                <div id="pinAlertBox" class="hidden bg-red-500/20 border border-red-500/50 text-red-500 text-[10px] font-black px-6 py-4 rounded-full animate-bounce">
+                    <i class="fas fa-bell mr-2"></i> <span id="pinAlertQty">0</span> ALERTAS ATIVOS!
+                </div>
+            </div>
+
+            <input type="password" id="pinInput" maxlength="4" class="w-full text-center text-5xl tracking-[0.8em] p-8 rounded-[32px] bg-white/5 text-white border border-white/10 outline-none focus:border-blue-500/50" placeholder="****">
+        </div>
+    </div>
+
+    <!-- APP WINDOW -->
+    <div id="appWindow">
+        <header class="px-6 lg:px-10 py-5 border-b border-white/5 flex justify-between items-center bg-black/20">
+            <div class="flex items-center gap-4">
+                <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center"><i class="fas fa-briefcase text-white text-sm"></i></div>
+                <div>
+                    <h1 class="text-[10px] font-black uppercase tracking-widest text-white">Painel Inteligente Administrativo</h1>
+                    <div id="appConnStatus" class="text-[8px] font-black text-green-500">CONECTADO</div>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="showSobre()" class="px-4 h-10 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[9px] font-black uppercase">SOBRE</button>
+                <button onclick="askExitApp()" class="w-10 h-10 rounded-full bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-colors">
+                    <i class="fas fa-power-off"></i>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-6 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 overflow-hidden">
+            <section class="lg:col-span-5 bg-black/20 rounded-[40px] p-8 border border-white/5">
+                <form id="reservaForm" class="space-y-4 h-full flex flex-col">
+                    <input type="text" id="title" required class="w-full p-5 rounded-3xl bg-black/40 border border-white/5 text-white outline-none" placeholder="Título">
+                    
+                    <select id="statusSelect" class="w-full p-5 rounded-3xl bg-black/40 border border-white/5 text-white outline-none">
+                        <option value="pendente" style="background-color: #0f172a; color: white;">Pendente</option>
+                        <option value="urgente" style="background-color: #0f172a; color: white;">Urgente</option>
+                        <option value="alerta" style="background-color: #0f172a; color: white;">Alerta</option>
+                    </select>
+
+                    <textarea id="desc" class="flex-1 p-6 rounded-[32px] bg-black/40 border border-white/5 text-white outline-none resize-none" placeholder="Descrição..."></textarea>
+                    <button type="submit" class="w-full py-6 bg-blue-600 hover:bg-blue-500 rounded-3xl font-black text-[11px] tracking-widest">ENVIAR TAREFA</button>
+                </form>
+            </section>
+
+            <section class="lg:col-span-7 bg-black/20 rounded-[40px] border border-white/5 flex flex-col overflow-hidden">
+                <nav class="nav-desktop flex border-b border-white/5 bg-black/40 px-4">
+                    <button onclick="setFilter('pendente')" id="filter-pendente" class="tab-btn active">Pendente <span id="count-pendente" class="text-[8px] opacity-50 ml-1">(0)</span></button>
+                    <button onclick="setFilter('urgente')" id="filter-urgente" class="tab-btn">Urgente <span id="count-urgente" class="text-[8px] opacity-50 ml-1">(0)</span></button>
+                    <button onclick="setFilter('alerta')" id="filter-alerta" class="tab-btn">Alerta <span id="count-alerta" class="text-[8px] opacity-50 ml-1">(0)</span></button>
+                    <button onclick="setFilter('historico')" id="filter-historico" class="tab-btn">Histórico <span id="count-historico" class="text-[8px] opacity-50 ml-1">(0)</span></button>
+                </nav>
+                <div id="reservaList" class="flex-1 overflow-y-auto p-8 space-y-4 custom-scrollbar"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL GENÉRICO -->
+    <div id="confirmModal" class="glass-modal hidden">
+        <div class="bg-[#0f172a] border border-white/10 p-10 rounded-[40px] max-w-lg w-full relative mx-4">
+            <button onclick="closeModal()" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-red-500/20 hover:text-red-500">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 id="modalTitle" class="text-xl font-black text-white uppercase mb-6 tracking-widest"></h3>
+            <div id="modalText" class="text-sm text-slate-300 mb-8 leading-relaxed"></div>
+            <div id="modalFooter" class="flex gap-3"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE EDIÇÃO -->
+    <div id="editModal" class="glass-modal hidden">
+        <div class="bg-[#0f172a] border border-white/10 p-8 rounded-[40px] max-w-lg w-full relative mx-4">
+            <button onclick="document.getElementById('editModal').classList.add('hidden')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 class="text-xl font-black text-blue-500 uppercase mb-6">Editar Tarefa</h3>
+            <div class="space-y-4">
+                <input type="text" id="editTitle" class="edit-input">
+                <textarea id="editDesc" class="edit-input h-24 resize-none"></textarea>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="updateTaskStatus('pendente')" class="p-3 rounded-xl bg-blue-500/10 text-blue-500 text-[10px] font-bold border border-blue-500/20">PENDENTE</button>
+                    <button onclick="updateTaskStatus('urgente')" class="p-3 rounded-xl bg-amber-500/10 text-amber-500 text-[10px] font-bold border border-amber-500/20">URGENTE</button>
+                    <button onclick="updateTaskStatus('alerta')" class="p-3 rounded-xl bg-red-500/10 text-red-500 text-[10px] font-bold border border-red-500/20">ALERTA</button>
+                    <button onclick="updateTaskStatus('historico')" class="p-3 rounded-xl bg-slate-500/10 text-slate-400 text-[10px] font-bold border border-slate-500/20">HISTÓRICO</button>
+                </div>
+            </div>
+            <div class="mt-8 flex gap-3">
+                <button onclick="saveEdit()" class="flex-1 py-4 bg-green-600 rounded-2xl text-[10px] font-black uppercase text-white">Guardar</button>
+                <button onclick="askDeleteCurrent()" class="px-6 py-4 bg-red-600/20 rounded-2xl text-red-500"><i class="fas fa-trash"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SAIBA + -->
+    <div id="detalhesSobreModal" class="glass-modal hidden">
+        <div class="bg-[#0f172a] border border-white/10 p-10 rounded-[40px] max-w-2xl w-full relative mx-4">
+            <button onclick="document.getElementById('detalhesSobreModal').classList.add('hidden')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 class="text-xl font-black text-blue-500 uppercase mb-6 tracking-widest">Informações Detalhadas</h3>
+            <div id="infoTexto" class="text-sm text-slate-300 leading-relaxed space-y-4 custom-scrollbar max-h-[60vh] overflow-y-auto pr-4"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, update, remove, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCAE1UwJx3SBJHR3onY_la1-7LQhgIkAz0",
+            authDomain: "fluxo-de-atendimento-73c20.firebaseapp.com",
+            databaseURL: "https://fluxo-de-atendimento-73c20-default-rtdb.firebaseio.com",
+            projectId: "fluxo-de-atendimento-73c20",
+            storageBucket: "fluxo-de-atendimento-73c20.firebasestorage.app",
+            messagingSenderId: "514133837366",
+            appId: "1:514133837366:web:c839b658e61250ff7e7a97"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const dbRef = ref(database, 'mensagens');
+
+        let db = [];
+        let currentFilter = 'pendente';
+        let currentEditingId = null;
+
+        onValue(ref(database, ".info/connected"), (snap) => {
+            const isOnline = snap.val() === true;
+            const el = document.getElementById('pinConnText');
+            if(el) el.innerText = isOnline ? "SISTEMA ONLINE" : "SISTEMA OFFLINE";
+            const dot = document.getElementById('pinConnDot');
+            if(dot) dot.style.background = isOnline ? "#22c55e" : "#ef4444";
+        });
+
+        document.getElementById('pinInput').addEventListener('input', async (e) => {
+            if(e.target.value.length === 4) {
+                const snap = await get(ref(database, 'config/master_pin'));
+                if(e.target.value === snap.val()?.toString()) { 
+                    const o = document.getElementById('loginOverlay'); 
+                    o.style.display='none'; 
+                    o.classList.add('hidden'); 
+                }
+                else e.target.value = "";
+            }
+        });
+
+        onValue(dbRef, (snapshot) => {
+            const data = snapshot.val();
+            db = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })).sort((a, b) => b.timestamp - a.timestamp) : [];
+            updateUI();
+        });
+
+        function updateUI() {
+            const urgent = db.filter(i => i.status === 'urgente').length;
+            const alerts = db.filter(i => i.status === 'alerta').length;
+            const hPendente = db.filter(i => i.status === 'pendente').length;
+            const hHistorico = db.filter(i => i.status === 'historico').length;
+
+            document.getElementById('count-pendente').innerText = `(${hPendente})`;
+            document.getElementById('count-urgente').innerText = `(${urgent})`;
+            document.getElementById('count-alerta').innerText = `(${alerts})`;
+            document.getElementById('count-historico').innerText = `(${hHistorico})`;
+            
+            const mc = {pendente: hPendente, urgente: urgent, alerta: alerts, historico: hHistorico};
+            ['pendente','urgente','alerta','historico'].forEach(k => { const el = document.getElementById('mc-'+k); if(el) el.innerText = mc[k]; });
+            
+            const pinUrgent = document.getElementById('pinUrgentBox');
+            if(pinUrgent) { pinUrgent.classList.toggle('hidden', urgent === 0); document.getElementById('pinUrgentQty').innerText = urgent; }
+            const pinAlert = document.getElementById('pinAlertBox');
+            if(pinAlert) { pinAlert.classList.toggle('hidden', alerts === 0); document.getElementById('pinAlertQty').innerText = alerts; }
+
+            renderList();
+        }
+
+        window.renderList = () => {
+            const list = document.getElementById('reservaList');
+            list.innerHTML = '';
+            db.filter(i => i.status === currentFilter).forEach(item => {
+                const card = document.createElement('div');
+                card.className = "bg-white/5 p-5 rounded-3xl border border-white/5 flex justify-between items-center cursor-pointer hover:bg-white/10 transition-all";
+                card.onclick = () => openEditModal(item);
+                card.innerHTML = `<div class="flex flex-col"><h4 class="text-[10px] font-black text-white uppercase">${item.title}</h4><p class="text-[9px] text-slate-500 truncate max-w-[200px]">${item.desc || 'Sem descrição'}</p></div><div class="flex gap-2"><button class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500"><i class="fas fa-edit"></i></button></div>`;
+                list.appendChild(card);
+            });
+        };
+
+        window.showSobre = () => {
+            document.getElementById('modalTitle').innerText = "Sobre a App";
+            document.getElementById('modalText').innerHTML = `
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="modulo-card border-blue-500/50 bg-blue-500/10 text-blue-500 font-black text-[9px]">PENDENTE</div>
+                    <div class="modulo-card border-amber-500/50 bg-amber-500/10 text-amber-500 font-black text-[9px]">URGENTE</div>
+                    <div class="modulo-card border-red-500/50 bg-red-500/10 text-red-500 font-black text-[9px]">ALERTA</div>
+                    <div class="modulo-card border-slate-500/50 bg-slate-500/10 text-slate-400 font-black text-[9px]">HISTÓRICO</div>
+                </div>`;
+            document.getElementById('modalFooter').innerHTML = `
+                <button onclick="openSaibaMais()" class="btn-saiba-mais bg-blue-600 rounded-3xl text-white font-black">SAIBA +</button>
+            `;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        };
+
+        // CONTEÚDO ATUALIZADO COM A MENSAGEM ENVIADA
+        window.openSaibaMais = () => {
+            const texto = `
+                <p>É um aplicativo moderno criado para organizar e controlar tarefas administrativas de forma simples, rápida e visual.</p>
+                <p>Na prática, ele é um <strong>painel inteligente de última geração</strong> onde você pode registrar atividades, classificar por prioridade (pendente, urgente ou alerta) e acompanhar tudo em tempo real. Isso significa que qualquer atualização aparece instantaneamente para todos que estão usando o sistema, sem precisar atualizar a página.</p>
+                <p>Diferente de soluções tradicionais, como planilhas no Excel salvas no Drive (que podem ser mais lentas e limitadas), o sistema utiliza uma base de dados em nuvem chamada <strong>Firebase</strong>. Essa tecnologia é moderna, eficiente e extremamente rápida, permitindo salvar e acessar informações quase que instantaneamente, além de garantir maior estabilidade e funcionamento em tempo real.</p>
+                <p>O sistema também permite programar alertas com horário definido, emitindo avisos quando algo importante precisa de atenção. Além disso, guarda todo o histórico das tarefas já concluídas, facilitando o controle e a organização do trabalho.</p>
+                <p>Outro ponto importante é a possibilidade de editar informações facilmente e até gerar relatórios em PDF, caso seja necessário compartilhar ou arquivar dados.</p>
+                <div class="p-6 bg-blue-600/10 border border-blue-500/20 rounded-2xl text-blue-400 font-black italic">
+                    Resumindo: é uma ferramenta prática para transformar tarefas do dia a dia em um fluxo organizado, muito mais rápido que métodos tradicionais, ajudando a manter tudo sob controle, com prioridades claras e sem perder informações importantes.
+                </div>`;
+            document.getElementById('infoTexto').innerHTML = texto;
+            document.getElementById('detalhesSobreModal').classList.remove('hidden');
+            closeModal();
+        };
+
+        window.askExitApp = () => {
+            document.getElementById('modalTitle').innerText = "Encerrar Sessão";
+            document.getElementById('modalText').innerText = "Tem a certeza que deseja sair do painel e bloquear o acesso?";
+            document.getElementById('modalFooter').innerHTML = `
+                <button onclick="location.reload()" class="flex-1 py-4 bg-red-600 rounded-xl text-white text-[10px] font-black tracking-widest uppercase">SAIR AGORA</button>
+                <button onclick="closeModal()" class="flex-1 py-4 bg-slate-800 rounded-xl text-white text-[10px] font-black tracking-widest uppercase">CANCELAR</button>
+            `;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        };
+
+        window.closeModal = () => document.getElementById('confirmModal').classList.add('hidden');
+
+        window.openEditModal = (item) => {
+            currentEditingId = item.id;
+            document.getElementById('editTitle').value = item.title;
+            document.getElementById('editDesc').value = item.desc || "";
+            document.getElementById('editModal').classList.remove('hidden');
+        };
+
+        window.saveEdit = () => {
+            update(ref(database, `mensagens/${currentEditingId}`), { title: document.getElementById('editTitle').value, desc: document.getElementById('editDesc').value });
+            document.getElementById('editModal').classList.add('hidden');
+        };
+
+        window.updateTaskStatus = (newStatus) => {
+            update(ref(database, `mensagens/${currentEditingId}`), { status: newStatus });
+            document.getElementById('editModal').classList.add('hidden');
+        };
+
+        window.askDeleteCurrent = () => {
+            document.getElementById('editModal').classList.add('hidden');
+            document.getElementById('modalTitle').innerText = "Eliminar Registo";
+            document.getElementById('modalText').innerText = "Deseja eliminar permanentemente este registo?";
+            document.getElementById('modalFooter').innerHTML = `
+                <button id="delBtn" class="flex-1 py-4 bg-red-600 rounded-xl text-white text-[10px] font-black">ELIMINAR</button>
+                <button onclick="closeModal()" class="flex-1 py-4 bg-slate-800 rounded-xl text-white text-[10px] font-black">CANCELAR</button>
+            `;
+            document.getElementById('confirmModal').classList.remove('hidden');
+            document.getElementById('delBtn').onclick = () => { remove(ref(database, `mensagens/${currentEditingId}`)); closeModal(); };
+        };
+
+        document.getElementById('reservaForm').onsubmit = (e) => {
+            e.preventDefault();
+            push(dbRef, { 
+                title: document.getElementById('title').value, 
+                status: document.getElementById('statusSelect').value, 
+                desc: document.getElementById('desc').value, 
+                timestamp: Date.now() 
+            });
+            e.target.reset();
+        };
+
+        window.setFilter = (f) => {
+            currentFilter = f;
+            renderList();
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.id.includes(f)));
+            ['pendente','urgente','alerta','historico'].forEach(k => {
+                const btn = document.getElementById('m-'+k);
+                if(!btn) return;
+                if(k === f) { btn.style.color='#fff'; btn.style.borderBottom='3px solid #3b82f6'; }
+                else { btn.style.color='#64748b'; btn.style.borderBottom='3px solid transparent'; }
+            });
+        };
+    </script>
+
+    <!-- NAV MOBILE -->
+    <nav id="nav-mobile" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9998;background:rgba(2,6,23,0.98);border-top:1px solid rgba(255,255,255,0.15);padding:10px 4px 18px;flex-direction:row;justify-content:space-around;align-items:center;gap:0;">
+        <button onclick="setFilter('pendente')" id="m-pendente" class="tab-btn active" style="text-transform:none;font-size:10px;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;">Pendente<span id="mc-pendente" style="font-size:13px;font-weight:900;">0</span></button>
+        <button onclick="setFilter('urgente')"  id="m-urgente"  class="tab-btn"        style="text-transform:none;font-size:10px;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;">Urgente<span id="mc-urgente" style="font-size:13px;font-weight:900;">0</span></button>
+        <button onclick="setFilter('alerta')"   id="m-alerta"   class="tab-btn"        style="text-transform:none;font-size:10px;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;">Alerta<span id="mc-alerta" style="font-size:13px;font-weight:900;">0</span></button>
+        <button onclick="setFilter('historico')" id="m-historico" class="tab-btn"      style="text-transform:none;font-size:10px;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;">Histórico<span id="mc-historico" style="font-size:13px;font-weight:900;">0</span></button>
+    </nav>
+</body>
+</html>
